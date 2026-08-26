@@ -14,10 +14,11 @@ import com.example.sentiment.repository.ArticleRepository;
 public class ScrapingService {
 
     private final ArticleRepository articleRepository;
+    private final GeminiService geminiService;
 
-    // 1. Repository를 주입받아 DB에 접근할 수 있게 합니다.
-    public ScrapingService(ArticleRepository articleRepository) {
+    public ScrapingService(ArticleRepository articleRepository, GeminiService geminiService) {
         this.articleRepository = articleRepository;
+        this.geminiService = geminiService;
     }
 
     @Transactional
@@ -27,24 +28,42 @@ public class ScrapingService {
             Document doc = Jsoup.connect(url).get();
             Elements newsLinks = doc.select(".articleSubject a");
             
-            System.out.println("=== 뉴스 수집 및 DB 저장 시작 ===");
+            System.out.println("=== 뉴스 수집 및 AI 감성 분석 시작 ===");
             
             for (Element link : newsLinks) {
                 String title = link.text();
-                // 네이버 뉴스 특성상 앞부분 도메인이 빠져있어서 붙여줍니다.
                 String articleUrl = "https://finance.naver.com" + link.attr("href"); 
 
-                // 2. 빈 그릇(Entity)을 만들고 데이터를 채워 넣습니다.
+                // 1. 점수 받아오기
+                Double score = geminiService.analyzeSentimentScore(title);
+
+                // 💡 2. 점수 산정에 실패(null)한 기사는 데이터 오염 방지를 위해 저장하지 않고 스킵!
+                if (score == null) {
+                    System.out.println("분석 실패로 스킵된 뉴스: " + title);
+                    continue; 
+                }
+
+                // 3. 자바 조건문으로 한 줄 판정(코멘트) 만들기
+                String comment = "중립";
+                if (score >= 0.5) comment = "강한 호재 (상승 기대)";
+                else if (score > 0) comment = "약한 호재 (소폭 긍정)";
+                else if (score <= -0.5) comment = "강한 악재 (하락 우려)";
+                else if (score < 0) comment = "약한 악재 (소폭 부정)";
+
+                // 4. DB에 저장
                 Article article = new Article();
                 article.setTitle(title);
                 article.setUrl(articleUrl);
+                article.setSentimentScore(score);
                 
-                // 3. DB에 저장합니다.
                 articleRepository.save(article);
-                System.out.println("저장 완료: " + title);
+                
+                System.out.println("--------------------------------------------------");
+                System.out.println("뉴스: " + title);
+                System.out.println("AI 점수: " + score + " | 판정: " + comment);
             }
             
-            System.out.println("=== DB 저장 완료 ===");
+            System.out.println("=== AI 감성 분석 및 DB 저장 완료 ===");
             
         } catch (Exception e) {
             e.printStackTrace();

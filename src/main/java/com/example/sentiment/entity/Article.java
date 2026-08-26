@@ -21,6 +21,19 @@ public class Article {
     private String title; // 뉴스 제목
     private String url;   // 뉴스 링크
     
-    // 나중에 감성 분석 로직이 완성되면 이 필드에 점수를 채워 넣을 예정입니다.
-    private Double sentimentScore; 
+    // 👈 뉴스 기사의 감성 점수를 저장할 컬럼 (-1.0 ~ 1.0)
+    private Double sentimentScore;
+
+    // Getter & Setter
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public String setTitle(String title) { this.title = title; return title; }
+    public String getTitle() { return title; }
+
+    public String setUrl(String url) { this.url = url; return url; }
+    public String getUrl() { return url; }
+
+    public Double getSentimentScore() { return sentimentScore; }
+    public void setSentimentScore(Double sentimentScore) { this.sentimentScore = sentimentScore; }
 }
