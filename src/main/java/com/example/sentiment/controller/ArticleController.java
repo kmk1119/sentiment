@@ -2,9 +2,10 @@ package com.example.sentiment.controller;
 
 import java.util.List;
 
+import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ResponseBody;
 
 import com.example.sentiment.entity.Article;
 import com.example.sentiment.repository.ArticleRepository;
@@ -13,7 +14,7 @@ import com.example.sentiment.service.IndexService;
 import com.example.sentiment.service.ScrapingService;
 
 
-@RestController // 💡 @Controller가 아닌 @RestController인지 확인!
+@Controller 
 public class ArticleController {
 
     private final ScrapingService scrapingService;
@@ -29,25 +30,28 @@ public class ArticleController {
     }
 
     @GetMapping("/scrape")
+    @ResponseBody
     public String runScraping() {
         scrapingService.scrapeNews();
         return "뉴스 스크래핑 및 감성 분석 완료!";
     }
 
     @GetMapping("/index")
+    @ResponseBody
     public String getIndex() {
         double index = indexService.calculateFearAndGreedIndex();
         return "현재 우리 서버가 산정한 시장 공포·탐욕 지수: " + index;
     }
 
-    @GetMapping("/")
+   @GetMapping("/")
     public String dashboard(Model model) {
         double index = indexService.calculateFearAndGreedIndex();
         List<Article> articles = articleRepository.findTop50ByOrderByCreatedAtDesc();
 
-        model.addAttribute("fearAndGreedIndex", index);
+        model.addAttribute("fearGreedIndex", index);
         model.addAttribute("articles", articles);
-        return "dashboard";
+        
+        return "dashboard"; // templates/dashboard.html 파일을 직접 가리킴
     }
     
 }

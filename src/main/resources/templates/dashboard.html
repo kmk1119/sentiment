@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>국내 시장 공포·탐욕 지수</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 text-gray-900 font-sans antialiased min-h-screen">
+
+    <div class="max-w-4xl mx-auto px-6 py-12">
+        <!-- 헤더 섹션 -->
+        <header class="text-center mb-10">
+            <h1 class="text-3xl font-extrabold tracking-tight text-gray-900 mb-2">📊 국내 시장 공포·탐욕 지수</h1>
+            <p class="text-sm text-gray-500">출처: 네이버 금융 뉴스 <span class="mx-1">•</span> 분석: 제미나이 AI</p>
+        </header>
+
+        <!-- 공포 탐욕 지수 카드 -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 text-center mb-10">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Market Fear & Greed Index</h3>
+            <div class="text-5xl font-black text-indigo-600 my-3" th:text="${fearGreedIndex} + '점'">50.0점</div>
+            
+            <div class="mt-4 inline-block px-4 py-1.5 rounded-full text-sm font-medium bg-gray-50 text-gray-600 border border-gray-100">
+                <span th:if="${fearGreedIndex >= 60}">🔥 시장에 <b class="text-red-500">탐욕(Greed)</b>과 호재성 기사가 우세합니다.</span>
+                <span th:if="${fearGreedIndex > 40 and fearGreedIndex < 60}">⚖️ 시장 심리가 <b class="text-gray-700">중립(Neutral)</b> 상태입니다.</span>
+                <span th:if="${fearGreedIndex <= 40}">❄️ 시장에 <b class="text-blue-500">공포(Fear)</b>와 악재성 기사가 우세합니다.</span>
+            </div>
+        </div>
+
+        <!-- 뉴스 리스트 섹션 -->
+        <div class="mb-6 flex justify-between items-center">
+            <h2 class="text-xl font-bold text-gray-800">📰 실시간 분석된 주요 뉴스 리스트</h2>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-gray-50/70 text-gray-400 text-xs uppercase tracking-wider border-b border-gray-100">
+                        <th class="py-4 px-6 font-semibold">AI 점수</th>
+                        <th class="py-4 px-6 font-semibold">뉴스 제목</th>
+                        <th class="py-4 px-6 font-semibold">분석</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100 text-sm">
+                    <tr th:each="article : ${articles}" class="hover:bg-gray-50/50 transition">
+                        <!-- AI 점수 -->
+                        <td class="py-4 px-6 font-bold text-gray-700" th:text="${article.sentimentScore}">0.0</td>
+                        
+                        <!-- 뉴스 제목 링크 -->
+                        <td class="py-4 px-6">
+                            <a th:href="${article.url}" th:text="${article.title}" target="_blank" 
+                               class="font-medium text-gray-800 hover:text-indigo-600 hover:underline line-clamp-1">
+                                뉴스 제목
+                            </a>
+                        </td>
+                        
+                        <!-- 감성 분석 뱃지 -->
+                        <td class="py-4 px-6 whitespace-nowrap">
+                            <span th:if="${article.sentimentScore >= 0.5}" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-600 border border-red-100">강한 호재</span>
+                            <span th:if="${article.sentimentScore > 0 and article.sentimentScore < 0.5}" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-500 border border-rose-100">약한 호재</span>
+                            <span th:if="${article.sentimentScore == 0.0}" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">중립</span>
+                            <span th:if="${article.sentimentScore < 0 and article.sentimentScore >= -0.5}" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-500 border border-sky-100">약한 악재</span>
+                            <span th:if="${article.sentimentScore <= -0.5}" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-600 border border-blue-100">강한 악재</span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</body>
+</html>
