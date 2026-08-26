@@ -1,33 +1,53 @@
 package com.example.sentiment.controller;
 
+import java.util.List;
+
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.sentiment.service.GeminiService; // 👈 추가!
+import com.example.sentiment.entity.Article;
+import com.example.sentiment.repository.ArticleRepository;
+import com.example.sentiment.service.GeminiService;
+import com.example.sentiment.service.IndexService;
 import com.example.sentiment.service.ScrapingService;
 
-@RestController
+
+@RestController // 💡 @Controller가 아닌 @RestController인지 확인!
 public class ArticleController {
 
     private final ScrapingService scrapingService;
-    private final GeminiService geminiService; // 👈 추가!
+    private final GeminiService geminiService;
+    private final IndexService indexService;
+    private final ArticleRepository articleRepository;
 
-    // 생성자를 통해 두 개의 서비스를 모두 가져옵니다.
-    public ArticleController(ScrapingService scrapingService, GeminiService geminiService) {
+    public ArticleController(ScrapingService scrapingService, GeminiService geminiService, IndexService indexService, ArticleRepository articleRepository) {
         this.scrapingService = scrapingService;
         this.geminiService = geminiService;
+        this.indexService = indexService;
+        this.articleRepository = articleRepository;
     }
 
     @GetMapping("/scrape")
     public String runScraping() {
-        scrapingService.scrapeNews(); 
-        return "뉴스 스크래핑 명령이 전달되었습니다! VS Code 터미널 창을 확인해보세요 🚀";
+        scrapingService.scrapeNews();
+        return "뉴스 스크래핑 및 감성 분석 완료!";
     }
 
-    // 👈 테스트용 새 주소 추가!
-    @GetMapping("/test-gemini")
-    public String testGemini() {
-        Double result = geminiService.analyzeSentimentScore("삼성전자 주가 폭등!");
-        return "제미나이 테스트 작동 완료: " + result;
+    @GetMapping("/index")
+    public String getIndex() {
+        double index = indexService.calculateFearAndGreedIndex();
+        return "현재 우리 서버가 산정한 시장 공포·탐욕 지수: " + index;
     }
+
+    @GetMapping("/")
+    public String dashboard(Model model) {
+        double index = indexService.calculateFearAndGreedIndex();
+        List<Article> articles = articleRepository.findTop50ByOrderByCreatedAtDesc();
+
+        model.addAttribute("fearAndGreedIndex", index);
+        model.addAttribute("articles", articles);
+        return "dashboard";
+    }
+    
 }
