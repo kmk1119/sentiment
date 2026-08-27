@@ -48,3 +48,7 @@ ehthumbs.db
 desktop.ini
 
 application-secret.properties
+
+### Frontend / Node.js ###
+node_modules/
+npm-debug.log
