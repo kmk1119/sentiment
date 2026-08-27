@@ -50,6 +50,8 @@ public class ArticleController {
 
         model.addAttribute("fearGreedIndex", index);
         model.addAttribute("articles", articles);
+
+        model.addAttribute("briefing", geminiService.getLatestBriefing());
         
         return "dashboard"; // templates/dashboard.html 파일을 직접 가리킴
     }

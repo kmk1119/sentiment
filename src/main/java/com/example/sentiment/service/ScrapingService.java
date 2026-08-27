@@ -1,5 +1,8 @@
 package com.example.sentiment.service;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -27,8 +30,10 @@ public class ScrapingService {
             String url = "https://finance.naver.com/news/mainnews.naver";
             Document doc = Jsoup.connect(url).get();
             Elements newsLinks = doc.select(".articleSubject a");
+
+            List<String> scrapedTitles = new ArrayList<>(); // 요약용 제목 리스트
             
-            System.out.println("=== 뉴스 수집 및 AI 감성 분석 시작 ===");
+            System.out.println("=== 뉴스 수집 및 AI 분석 시작 ===");
             
             for (Element link : newsLinks) {
                 String title = link.text();
@@ -51,6 +56,7 @@ public class ScrapingService {
                 else if (score < 0) comment = "약한 악재 (소폭 부정)";
 
                 // 4. DB에 저장
+                scrapedTitles.add(title); // 요약용 제목 리스트에 추가
                 Article article = new Article();
                 article.setTitle(title);
                 article.setUrl(articleUrl);
@@ -63,7 +69,17 @@ public class ScrapingService {
                 System.out.println("AI 점수: " + score + " | 판정: " + comment);
             }
             
-            System.out.println("=== AI 감성 분석 및 DB 저장 완료 ===");
+            System.out.println("=== AI 분석 및 DB 저장 완료 ===");
+
+            if (!scrapedTitles.isEmpty()) {
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                
+                geminiService.generateMarketBriefing(scrapedTitles);
+            }
             
         } catch (Exception e) {
             e.printStackTrace();

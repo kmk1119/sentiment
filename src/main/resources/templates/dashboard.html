@@ -117,14 +117,57 @@
             
             <!-- 좌측: 차트 및 데이터 테이블 영역 (70%) -->
             <div class="flex-1 min-w-0">
-                <!-- 추후 그래프가 들어갈 공간 -->
-                <div class="w-full h-80 border border-slate-200 bg-slate-50 flex items-center justify-center mb-8 relative">
-                    <div class="text-center">
-                        <svg class="w-10 h-10 text-slate-300 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path>
+                
+                <!-- 💡 AI 종합 시장 브리핑 보드 -->
+                <div id="ai-briefing-container" class="w-full border border-indigo-100 bg-gradient-to-br from-white to-indigo-50/30 rounded-2xl p-7 mb-8 relative overflow-hidden shadow-sm" style="display: none;">
+                    <div class="absolute top-0 right-0 p-6 opacity-5 pointer-events-none">
+                        <svg class="w-32 h-32 text-indigo-900" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9L12 2Z"></path>
                         </svg>
-                        <p class="text-sm font-bold text-slate-400">시계열 데이터 그래프 예정 공간</p>
-                        <p class="text-xs text-slate-400 mt-1">추후 Chart.js 등을 연동하여 구성합니다.</p>
+                    </div>
+
+                    <div class="flex items-center gap-2 mb-4">
+                        <span class="flex h-5 w-5 relative items-center justify-center">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-50"></span>
+                            <span class="relative inline-flex rounded-full h-3 w-3 bg-indigo-600"></span>
+                        </span>
+                        <h3 class="font-bold text-indigo-900 text-lg tracking-tight">AI Market Briefing</h3>
+                        <span class="ml-2 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-black uppercase tracking-wider">Gemini-Pro</span>
+                    </div>
+
+                    <!-- 💡 백엔드 summary 바인딩 -->
+                    <p class="text-slate-700 text-base leading-relaxed mb-6 font-medium relative z-10" th:utext="${briefing?.summary}">
+                        현재 시장은 데이터 수집 및 분석을 대기 중입니다. 상단의 <strong>분석</strong> 버튼을 눌러주세요.
+                    </p>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 border-t border-indigo-100/60 pt-5 relative z-10">
+                        <!-- 호재 리스트 -->
+                        <div class="bg-white/60 p-4 rounded-xl border border-slate-100">
+                            <h4 class="text-xs font-bold text-red-500 mb-2.5 flex items-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
+                                주요 상승 모멘텀 (Pros)
+                            </h4>
+                            <ul class="text-sm text-slate-600 space-y-1.5 font-medium">
+                                <li class="flex items-start gap-2" th:each="pro : ${briefing?.pros}">
+                                    <span class="text-red-400">•</span> <span th:text="${pro}"></span>
+                                </li>
+                                <li th:if="${briefing == null}" class="flex items-start gap-2"><span class="text-red-400">•</span> 분석 대기 중...</li>
+                            </ul>
+                        </div>
+                        
+                        <!-- 악재 리스트 -->
+                        <div class="bg-white/60 p-4 rounded-xl border border-slate-100">
+                            <h4 class="text-xs font-bold text-blue-500 mb-2.5 flex items-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0v-8m0 8l-8-8-4 4-6-6"></path></svg>
+                                주요 하방 리스크 (Cons)
+                            </h4>
+                            <ul class="text-sm text-slate-600 space-y-1.5 font-medium">
+                                <li class="flex items-start gap-2" th:each="con : ${briefing?.cons}">
+                                    <span class="text-blue-400">•</span> <span th:text="${con}"></span>
+                                </li>
+                                <li th:if="${briefing == null}" class="flex items-start gap-2"><span class="text-blue-400">•</span> 분석 대기 중...</li>
+                            </ul>
+                        </div>
                     </div>
                 </div>
 
@@ -205,8 +248,14 @@
         </div>
     </div>
 
-    <!-- 스크립트는 기존과 완벽히 동일합니다 -->
+    <!-- 💡 세션 유지 및 스크립트 로직 추가됨 -->
     <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            if (sessionStorage.getItem('showAiReport') === 'true') {
+                document.getElementById('ai-briefing-container').style.display = 'block';
+            }
+        });
+
         function startScraping(btn) {
             const progressContainer = document.getElementById('progress-container');
             const progressBar = document.getElementById('progress-bar');
@@ -235,6 +284,9 @@
                     clearInterval(interval);
                     progressBar.style.width = '100%';
                     progressText.innerText = '100%';
+                    
+                    // 세션 스토리지에 리포트 노출 상태 저장
+                    sessionStorage.setItem('showAiReport', 'true');
                     
                     setTimeout(() => {
                         window.location.reload();
