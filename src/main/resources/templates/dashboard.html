@@ -1,307 +1,595 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<html xmlns:th="http://www.thymeleaf.org" lang="ko" class="dark">
 <head>
     <meta charset="UTF-8">
-    <title>국내시장 공포탐욕지수</title>
-    <!-- 빌드된 로컬 Tailwind CSS 연결 -->
-    <link rel="stylesheet" th:href="@{/css/output.css}">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MarketAI | 국내시장 공포·탐욕 지수 & AI 실시간 뉴스 분석</title>
+    
     <!-- Pretendard 폰트 -->
     <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    
+    <!-- Tailwind CSS Play CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Pretendard', 'sans-serif'],
+                    },
+                    colors: {
+                        darkBg: '#090D16',
+                        cardBg: '#111726',
+                        cardBorder: '#1E293B',
+                        fearBlue: '#3B82F6',
+                        greedRed: '#EF4444',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- ApexCharts CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    
+    <!-- Lucide Icons CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
     <style>
         body { font-family: 'Pretendard', sans-serif; }
+        
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0B0F19; }
+        ::-webkit-scrollbar-thumb { background: #1E293B; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+        /* 부드러운 게이지 바늘 회전 트랜지션 */
+        .gauge-needle {
+            transform-origin: 100px 100px;
+            transition: transform 1.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* 펄스 글로우 */
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.8; }
+        }
+        .animate-glow {
+            animation: pulseGlow 3s infinite ease-in-out;
+        }
     </style>
 </head>
-<body class="bg-white text-slate-800 antialiased min-h-screen">
+<body class="bg-[#090D16] text-slate-100 min-h-screen selection:bg-indigo-500 selection:text-white pb-16">
 
-    <!-- 1. 상단 다크 네비게이션 -->
-    <nav class="bg-[#1f2937] text-white flex items-center justify-between px-6 py-2">
-        <div class="flex items-center gap-6">
-            <span class="font-black text-xl tracking-wider text-indigo-400">📊 MarketAI</span>
-            <div class="hidden md:flex bg-white text-slate-800 px-3 py-1.5 rounded-sm w-64 items-center">
-                <span class="text-xs text-slate-400">지수를 확인해보세요.</span>
+    <!-- 1. 상단 글로벌 네비게이션 -->
+    <nav class="border-b border-slate-800/80 bg-[#0E1322]/80 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-[1500px] mx-auto px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-8">
+                <a href="/" class="flex items-center gap-3 group">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 group-hover:scale-105 transition-transform">
+                        <i data-lucide="trending-up" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div>
+                        <span class="font-black text-xl tracking-tight text-white flex items-center gap-1.5">
+                            Market<span class="text-indigo-400">AI</span>
+                        </span>
+                        <span class="text-[10px] text-slate-400 block -mt-1 font-medium">Financial Sentiment Terminal</span>
+                    </div>
+                </a>
+
+                <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/60 border border-slate-700/50 text-xs">
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                    <span class="text-slate-300 font-medium">네이버 금융 & Gemini 실시간 분석 시스템 가동 중</span>
+                </div>
             </div>
-        </div>
-        <div class="text-sm font-medium text-slate-300">
-            <span>MY PAGE</span>
+
+            <!-- 우측: 자동 갱신 타이머 & 즉시 수집 버튼 -->
+            <div class="flex items-center gap-4">
+                <!-- 다음 수집 카운트다운 -->
+                <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-400">
+                    <i data-lucide="clock" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    <span>다음 자동 수집: <strong id="countdown-text" class="text-indigo-300 font-mono">10:00</strong></span>
+                </div>
+
+                <!-- 실시간 수집 및 분석 실행 버튼 -->
+                <button id="scrape-btn" onclick="triggerScrape()" class="relative group inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-lg shadow-lg shadow-indigo-500/20 active:scale-95">
+                    <i id="btn-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5 transition-transform group-hover:rotate-180 duration-500"></i>
+                    <span id="btn-label">실시간 AI 분석</span>
+                </button>
+            </div>
         </div>
     </nav>
 
-    <!-- 2. 서브 탭 메뉴 -->
-    <div class="border-b border-slate-200 px-6 flex gap-8 text-sm font-bold text-slate-500 overflow-x-auto">
-        <a href="#" class="py-3 hover:text-slate-900 transition-colors">홈</a>
-        <a href="#" class="py-3 hover:text-slate-900 transition-colors">비교차트</a>
-        <a href="#" class="py-3 hover:text-slate-900 transition-colors">국가지표</a>
-        <a href="#" class="py-3 text-indigo-700 border-b-2 border-indigo-700">국내시장</a>
-        <a href="#" class="py-3 hover:text-slate-900 transition-colors">코스피</a>
-        <a href="#" class="py-3 hover:text-slate-900 transition-colors">글로벌</a>
-    </div>
+    <!-- 메인 대시보드 컨테이너 -->
+    <main class="max-w-[1500px] mx-auto px-6 pt-8 space-y-8">
 
-    <!-- 메인 컨테이너 -->
-    <div class="max-w-[1400px] mx-auto px-6 py-8">
-        
-        <!-- 3. 타이틀 및 5단계 스펙트럼 지수 영역 -->
-        <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 border-b border-slate-200 pb-6">
-            <div class="w-full">
-                <div class="text-xs font-bold text-slate-400 mb-1">네이버 금융 실시간 뉴스 · Gemini API</div>
-                <h1 class="text-2xl font-bold text-slate-900 flex items-center gap-2">
-                    국내시장 공포탐욕지수 <span class="text-sm font-normal text-slate-500">Fear & Greed Index</span>
-                </h1>
+        <!-- 2. 상단 히어로 영역: 공포탐욕 게이지 (좌) + AI 종합 브리핑 (우) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- [좌측] 3D 반원형 Speedometer 게이지 카드 (5 cols) -->
+            <div class="lg:col-span-5 bg-[#111726]/90 border border-slate-800/80 rounded-2xl p-6 relative overflow-hidden shadow-xl flex flex-col justify-between">
+                <!-- 배경 그라데이션 글로우 -->
+                <div class="absolute -top-24 -left-24 w-64 h-64 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none"></div>
                 
-                <div class="mt-4 flex flex-col lg:flex-row items-start lg:items-end gap-8">
-                    <!-- 점수 출력 -->
-                    <span class="text-6xl font-black text-slate-900 tracking-tighter leading-none" th:text="${fearGreedIndex}">50.0</span>
-                    
-                    <!-- 💡 5단계 스펙트럼 인디케이터 (해당하는 조건만 진하게!) -->
-                    <div class="flex items-end gap-1 w-full max-w-[500px] mb-1">
-                        <!-- 1. 극단적 공포 (0~24) -->
-                        <div class="flex-1 flex flex-col items-center gap-1.5 transition-all duration-300"
-                             th:classappend="${fearGreedIndex <= 24 ? 'opacity-100 scale-110' : 'opacity-40 grayscale'}">
-                            <span class="text-[11px] whitespace-nowrap font-bold" th:classappend="${fearGreedIndex <= 24 ? 'text-blue-700' : 'text-slate-500'}">극단적 공포</span>
-                            <div class="w-full h-2.5 rounded-sm" th:classappend="${fearGreedIndex <= 24 ? 'bg-blue-600 shadow-sm' : 'bg-blue-400'}"></div>
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="gauge" class="w-4 h-4 text-indigo-400"></i>
+                            <h2 class="text-sm font-bold text-slate-300 tracking-wider uppercase">Fear & Greed Index</h2>
                         </div>
-
-                        <!-- 2. 공포 (25~44) -->
-                        <div class="flex-1 flex flex-col items-center gap-1.5 transition-all duration-300"
-                             th:classappend="${fearGreedIndex > 24 and fearGreedIndex < 45 ? 'opacity-100 scale-110' : 'opacity-40 grayscale'}">
-                            <span class="text-[11px] whitespace-nowrap font-bold" th:classappend="${fearGreedIndex > 24 and fearGreedIndex < 45 ? 'text-blue-500' : 'text-slate-500'}">공포</span>
-                            <div class="w-full h-2.5 rounded-sm" th:classappend="${fearGreedIndex > 24 and fearGreedIndex < 45 ? 'bg-blue-400 shadow-sm' : 'bg-blue-300'}"></div>
-                        </div>
-
-                        <!-- 3. 중립 (45~55) -->
-                        <div class="flex-1 flex flex-col items-center gap-1.5 transition-all duration-300"
-                             th:classappend="${fearGreedIndex >= 45 and fearGreedIndex <= 55 ? 'opacity-100 scale-110' : 'opacity-40 grayscale'}">
-                            <span class="text-[11px] whitespace-nowrap font-bold" th:classappend="${fearGreedIndex >= 45 and fearGreedIndex <= 55 ? 'text-slate-700' : 'text-slate-500'}">중립</span>
-                            <div class="w-full h-2.5 rounded-sm" th:classappend="${fearGreedIndex >= 45 and fearGreedIndex <= 55 ? 'bg-slate-500 shadow-sm' : 'bg-slate-300'}"></div>
-                        </div>
-
-                        <!-- 4. 탐욕 (56~75) -->
-                        <div class="flex-1 flex flex-col items-center gap-1.5 transition-all duration-300"
-                             th:classappend="${fearGreedIndex > 55 and fearGreedIndex <= 75 ? 'opacity-100 scale-110' : 'opacity-40 grayscale'}">
-                            <span class="text-[11px] whitespace-nowrap font-bold" th:classappend="${fearGreedIndex > 55 and fearGreedIndex <= 75 ? 'text-red-500' : 'text-slate-500'}">탐욕</span>
-                            <div class="w-full h-2.5 rounded-sm" th:classappend="${fearGreedIndex > 55 and fearGreedIndex <= 75 ? 'bg-red-400 shadow-sm' : 'bg-red-300'}"></div>
-                        </div>
-
-                        <!-- 5. 극단적 탐욕 (76~100) -->
-                        <div class="flex-1 flex flex-col items-center gap-1.5 transition-all duration-300"
-                             th:classappend="${fearGreedIndex > 75 ? 'opacity-100 scale-110' : 'opacity-40 grayscale'}">
-                            <span class="text-[11px] whitespace-nowrap font-bold" th:classappend="${fearGreedIndex > 75 ? 'text-red-700' : 'text-slate-500'}">극단적 탐욕</span>
-                            <div class="w-full h-2.5 rounded-sm" th:classappend="${fearGreedIndex > 75 ? 'bg-red-600 shadow-sm' : 'bg-red-400'}"></div>
-                        </div>
+                        <span class="text-[11px] font-medium text-slate-400">실시간 시장 심리 지표</span>
                     </div>
-                </div>
-            </div>
-            
-            <!-- 버튼 영역 (유지) -->
-            <div class="relative w-48 h-10 shrink-0 mt-6 md:mt-0">
-                <button id="scrape-btn" onclick="startScraping(this)" class="absolute inset-0 w-full h-full inline-flex items-center justify-center px-4 py-2 text-sm font-bold transition-all bg-indigo-600 text-white rounded-md hover:bg-indigo-700 shadow-sm whitespace-nowrap">
-                    <svg class="w-4 h-4 mr-2 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-                    </svg>
-                    분석
-                </button>
 
-                <div id="progress-container" class="absolute inset-0 w-full h-full flex-col justify-center whitespace-nowrap" style="display: none;">
-                    <div class="flex justify-between items-end text-xs font-bold text-slate-700 mb-1 px-1">
-                        <span>AI 분석 중...</span>
-                        <span id="progress-text" class="text-indigo-600 font-black">0%</span>
-                    </div>
-                    <div class="w-full bg-slate-200 rounded-sm h-2 overflow-hidden">
-                        <div id="progress-bar" class="bg-indigo-600 h-2 transition-all duration-300 ease-out" style="width: 0%"></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 4. 메인 2단 그리드 레이아웃 -->
-        <div class="flex flex-col lg:flex-row gap-10">
-            
-            <!-- 좌측: 차트 및 데이터 테이블 영역 (70%) -->
-            <div class="flex-1 min-w-0">
-                
-                <!-- 💡 AI 종합 시장 브리핑 보드 -->
-                <div id="ai-briefing-container" class="w-full border border-indigo-100 bg-gradient-to-br from-white to-indigo-50/30 rounded-2xl p-7 mb-8 relative overflow-hidden shadow-sm" style="display: none;">
-                    <div class="absolute top-0 right-0 p-6 opacity-5 pointer-events-none">
-                        <svg class="w-32 h-32 text-indigo-900" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M12 2L15 9L22 12L15 15L12 22L9 15L2 12L9 9L12 2Z"></path>
+                    <!-- SVG 속도계 게이지 -->
+                    <div class="relative flex flex-col items-center justify-center my-2">
+                        <svg viewBox="0 0 200 120" class="w-72 max-w-full overflow-visible">
+                            <defs>
+                                <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" stop-color="#3B82F6"/>   <!-- 극단적 공포 -->
+                                    <stop offset="25%" stop-color="#06B6D4"/>  <!-- 공포 -->
+                                    <stop offset="50%" stop-color="#64748B"/>  <!-- 중립 -->
+                                    <stop offset="75%" stop-color="#F97316"/>  <!-- 탐욕 -->
+                                    <stop offset="100%" stop-color="#EF4444"/> <!-- 극단적 탐욕 -->
+                                </linearGradient>
+                            </defs>
+                            <!-- 회색 배경 트랙 -->
+                            <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#1E293B" stroke-width="16" stroke-linecap="round"/>
+                            <!-- 그라데이션 트랙 -->
+                            <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="url(#gaugeGradient)" stroke-width="14" stroke-linecap="round"/>
+                            
+                            <!-- 게이지 바늘 -->
+                            <g id="gauge-needle-group" class="gauge-needle" style="transform: rotate(0deg);">
+                                <circle cx="100" cy="100" r="7" fill="#FFFFFF" class="shadow-md"/>
+                                <circle cx="100" cy="100" r="3" fill="#090D16"/>
+                                <line x1="100" y1="100" x2="100" y2="30" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+                            </g>
                         </svg>
-                    </div>
 
-                    <div class="flex items-center gap-2 mb-4">
-                        <span class="flex h-5 w-5 relative items-center justify-center">
-                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-50"></span>
-                            <span class="relative inline-flex rounded-full h-3 w-3 bg-indigo-600"></span>
-                        </span>
-                        <h3 class="font-bold text-indigo-900 text-lg tracking-tight">AI Market Briefing</h3>
-                        <span class="ml-2 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-black uppercase tracking-wider">Gemini-Pro</span>
-                    </div>
-
-                    <!-- 💡 백엔드 summary 바인딩 -->
-                    <p class="text-slate-700 text-base leading-relaxed mb-6 font-medium relative z-10" th:utext="${briefing?.summary}">
-                        현재 시장은 데이터 수집 및 분석을 대기 중입니다. 상단의 <strong>분석</strong> 버튼을 눌러주세요.
-                    </p>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 border-t border-indigo-100/60 pt-5 relative z-10">
-                        <!-- 호재 리스트 -->
-                        <div class="bg-white/60 p-4 rounded-xl border border-slate-100">
-                            <h4 class="text-xs font-bold text-red-500 mb-2.5 flex items-center gap-1.5">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
-                                주요 상승 모멘텀 (Pros)
-                            </h4>
-                            <ul class="text-sm text-slate-600 space-y-1.5 font-medium">
-                                <li class="flex items-start gap-2" th:each="pro : ${briefing?.pros}">
-                                    <span class="text-red-400">•</span> <span th:text="${pro}"></span>
-                                </li>
-                                <li th:if="${briefing == null}" class="flex items-start gap-2"><span class="text-red-400">•</span> 분석 대기 중...</li>
-                            </ul>
-                        </div>
-                        
-                        <!-- 악재 리스트 -->
-                        <div class="bg-white/60 p-4 rounded-xl border border-slate-100">
-                            <h4 class="text-xs font-bold text-blue-500 mb-2.5 flex items-center gap-1.5">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0v-8m0 8l-8-8-4 4-6-6"></path></svg>
-                                주요 하방 리스크 (Cons)
-                            </h4>
-                            <ul class="text-sm text-slate-600 space-y-1.5 font-medium">
-                                <li class="flex items-start gap-2" th:each="con : ${briefing?.cons}">
-                                    <span class="text-blue-400">•</span> <span th:text="${con}"></span>
-                                </li>
-                                <li th:if="${briefing == null}" class="flex items-start gap-2"><span class="text-blue-400">•</span> 분석 대기 중...</li>
-                            </ul>
+                        <!-- 점수 및 상태 텍스트 (게이지 하단 정중앙) -->
+                        <div class="text-center -mt-3">
+                            <div class="flex items-baseline justify-center gap-1">
+                                <span id="score-counter" class="text-5xl font-black text-white tracking-tight" th:text="${fearGreedIndex}">50.0</span>
+                                <span class="text-sm font-semibold text-slate-500">/ 100</span>
+                            </div>
+                            <div class="mt-1.5">
+                                <span id="status-badge" class="px-3 py-1 rounded-full text-xs font-bold inline-block transition-colors"
+                                      th:classappend="${fearGreedIndex <= 24 ? 'bg-blue-900/60 text-blue-400 border border-blue-700/50' :
+                                                       (fearGreedIndex < 45 ? 'bg-cyan-900/60 text-cyan-400 border border-cyan-700/50' :
+                                                       (fearGreedIndex <= 55 ? 'bg-slate-800 text-slate-300 border border-slate-700' :
+                                                       (fearGreedIndex <= 75 ? 'bg-orange-900/60 text-orange-400 border border-orange-700/50' :
+                                                       'bg-red-900/60 text-red-400 border border-red-700/50')))}"
+                                      th:text="${status}">중립</span>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 뉴스 테이블 -->
-                <h3 class="font-bold text-slate-900 mb-3 flex items-center gap-2 text-sm">
-                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"></path></svg>
-                    실시간 뉴스 분석
-                </h3>
-                <div class="border-t-2 border-slate-700">
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse table-fixed">
-                            <thead>
-                                <tr class="border-b border-slate-200 text-slate-500 text-xs font-bold bg-slate-50">
-                                    <th class="py-3 px-4 w-20">Score</th>
-                                    <th class="py-3 px-4">Article Title</th>
-                                    <th class="py-3 px-4 text-center w-28">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100 text-sm">
-                                <tr th:each="article : ${articles}" class="hover:bg-slate-50 transition-colors">
-                                    <td class="py-3 px-4 font-bold text-slate-800" th:text="${article.sentimentScore}">0.0</td>
-                                    <td class="py-3 px-4 truncate pr-4">
-                                        <a th:href="${article.url}" target="_blank" class="text-slate-700 hover:text-indigo-600 hover:underline" th:text="${article.title}">기사 제목</a>
-                                    </td>
-                                    <td class="py-3 px-4 text-center whitespace-nowrap">
-                                        <span th:if="${article.sentimentScore >= 0.5}" class="text-xs font-bold text-red-600">강한 호재</span>
-                                        <span th:if="${article.sentimentScore > 0 and article.sentimentScore < 0.5}" class="text-xs font-bold text-orange-600">약한 호재</span>
-                                        <span th:if="${article.sentimentScore == 0.0}" class="text-xs font-bold text-slate-500">중립</span>
-                                        <span th:if="${article.sentimentScore < 0 and article.sentimentScore >= -0.5}" class="text-xs font-bold text-blue-600">약한 악재</span>
-                                        <span th:if="${article.sentimentScore <= -0.5}" class="text-xs font-bold text-indigo-700">강한 악재</span>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                <!-- 5단계 스펙트럼 인디케이터 바 -->
+                <div class="grid grid-cols-5 gap-1.5 pt-4 border-t border-slate-800/80 mt-3 text-center">
+                    <div class="p-1.5 rounded-lg transition-all" th:classappend="${fearGreedIndex <= 24 ? 'bg-blue-500/20 border border-blue-500/50' : 'opacity-40'}">
+                        <span class="text-[10px] font-bold text-blue-400 block">극단적 공포</span>
+                        <div class="h-1.5 bg-blue-500 rounded-full mt-1"></div>
+                    </div>
+                    <div class="p-1.5 rounded-lg transition-all" th:classappend="${fearGreedIndex > 24 and fearGreedIndex < 45 ? 'bg-cyan-500/20 border border-cyan-500/50' : 'opacity-40'}">
+                        <span class="text-[10px] font-bold text-cyan-400 block">공포</span>
+                        <div class="h-1.5 bg-cyan-400 rounded-full mt-1"></div>
+                    </div>
+                    <div class="p-1.5 rounded-lg transition-all" th:classappend="${fearGreedIndex >= 45 and fearGreedIndex <= 55 ? 'bg-slate-600/30 border border-slate-500/50' : 'opacity-40'}">
+                        <span class="text-[10px] font-bold text-slate-300 block">중립</span>
+                        <div class="h-1.5 bg-slate-400 rounded-full mt-1"></div>
+                    </div>
+                    <div class="p-1.5 rounded-lg transition-all" th:classappend="${fearGreedIndex > 55 and fearGreedIndex <= 75 ? 'bg-orange-500/20 border border-orange-500/50' : 'opacity-40'}">
+                        <span class="text-[10px] font-bold text-orange-400 block">탐욕</span>
+                        <div class="h-1.5 bg-orange-400 rounded-full mt-1"></div>
+                    </div>
+                    <div class="p-1.5 rounded-lg transition-all" th:classappend="${fearGreedIndex > 75 ? 'bg-red-500/20 border border-red-500/50' : 'opacity-40'}">
+                        <span class="text-[10px] font-bold text-red-400 block">극단적 탐욕</span>
+                        <div class="h-1.5 bg-red-500 rounded-full mt-1"></div>
                     </div>
                 </div>
             </div>
 
-            <!-- 우측: 정보 및 시스템 요약 사이드바 -->
-            <div class="w-full lg:w-80 shrink-0">
-                <div class="border border-slate-200 p-5 bg-slate-50/50">
-                    <h3 class="font-bold text-slate-900 mb-5 pb-3 border-b border-slate-200 flex justify-between items-center text-sm">
-                        정보 및 상태
-                    </h3>
-                    
-                    <div class="space-y-6 text-sm">
-                        <div>
-                            <p class="font-bold text-slate-800 mb-1">출처</p>
-                            <p class="text-slate-600 text-xs">네이버 금융 (NAVER Finance)</p>
+            <!-- [우측] AI 종합 시장 브리핑 카드 (7 cols) -->
+            <div class="lg:col-span-7 bg-[#111726]/90 border border-slate-800/80 rounded-2xl p-6 relative overflow-hidden shadow-xl flex flex-col justify-between">
+                <div class="absolute -top-24 -right-24 w-64 h-64 bg-purple-600/10 rounded-full blur-3xl pointer-events-none"></div>
+
+                <div>
+                    <!-- 브리핑 헤더 -->
+                    <div class="flex items-center justify-between mb-4 border-b border-slate-800/80 pb-3">
+                        <div class="flex items-center gap-2.5">
+                            <div class="p-1.5 rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                                    AI Market Briefing
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-indigo-300 border border-indigo-500/30">Gemini-Flash</span>
+                                </h2>
+                            </div>
                         </div>
-                        
-                        <div>
-                            <p class="font-bold text-slate-800 mb-1">LLM 분석 엔진</p>
-                            <p class="text-slate-600 text-xs">Google Gemini-Pro API</p>
+                        <span class="text-xs text-slate-500">실시간 기사 종합 요약</span>
+                    </div>
+
+                    <!-- 3줄 요약 문장 -->
+                    <div class="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-sm text-slate-300 leading-relaxed font-normal mb-5">
+                        <p th:if="${briefing != null}" th:utext="${briefing.summary}"></p>
+                        <p th:if="${briefing == null}" class="text-slate-500 italic">
+                            생성된 AI 시장 브리핑이 없습니다. 상단의 <strong>실시간 AI 분석</strong> 버튼을 클릭하여 새로운 브리핑을 생성하세요.
+                        </p>
+                    </div>
+
+                    <!-- 호재 vs 악재 2열 카드 -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- 상승 모멘텀 (Pros) -->
+                        <div class="p-4 rounded-xl bg-emerald-950/20 border border-emerald-900/40 flex flex-col">
+                            <div class="flex items-center gap-2 text-xs font-bold text-emerald-400 mb-2.5">
+                                <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                                <span>주요 상승 모멘텀 (Pros)</span>
+                            </div>
+                            <ul class="space-y-2 text-xs text-slate-300">
+                                <li class="flex items-start gap-2" th:each="pro : ${briefing?.pros}">
+                                    <span class="text-emerald-500 font-bold">•</span>
+                                    <span th:text="${pro}"></span>
+                                </li>
+                                <li th:if="${briefing == null or #lists.isEmpty(briefing?.pros)}" class="text-slate-500 italic">
+                                    수집된 상승 모멘텀 데이터가 없습니다.
+                                </li>
+                            </ul>
                         </div>
 
-                        <div>
-                            <p class="font-bold text-slate-800 mb-1">시스템 가동 상태</p>
-                            <p class="text-green-600 font-bold text-xs flex items-center gap-1.5">
-                                <span class="relative flex h-2 w-2">
-                                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                                  <span class="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
-                                </span>
-                                정상 가동 중 (<span th:text="${#lists.size(articles)}">0</span>건 분석됨)
-                            </p>
-                        </div>
-                        
-                        <div class="pt-4 border-t border-slate-200">
-                            <p class="font-bold text-slate-800 mb-1">주석 (Fear & Greed Index)</p>
-                            <p class="text-slate-500 text-xs leading-relaxed">
-                                시장이 가진 요인들을 분석하여 현재 주식시장의 심리를 극단적인 공포(0)에서 극단적인 탐욕(100)까지 측정하는 신뢰 지표입니다. 백엔드 서버에서 스케줄러를 통해 실시간으로 뉴스를 수집 및 분석합니다.
-                            </p>
+                        <!-- 하방 리스크 (Cons) -->
+                        <div class="p-4 rounded-xl bg-rose-950/20 border border-rose-900/40 flex flex-col">
+                            <div class="flex items-center gap-2 text-xs font-bold text-rose-400 mb-2.5">
+                                <i data-lucide="arrow-down-right" class="w-4 h-4"></i>
+                                <span>주요 하방 리스크 (Cons)</span>
+                            </div>
+                            <ul class="space-y-2 text-xs text-slate-300">
+                                <li class="flex items-start gap-2" th:each="con : ${briefing?.cons}">
+                                    <span class="text-rose-500 font-bold">•</span>
+                                    <span th:text="${con}"></span>
+                                </li>
+                                <li th:if="${briefing == null or #lists.isEmpty(briefing?.cons)}" class="text-slate-500 italic">
+                                    수집된 하방 리스크 데이터가 없습니다.
+                                </li>
+                            </ul>
                         </div>
                     </div>
+                </div>
+
+                <!-- 푸터 팁 -->
+                <div class="mt-4 pt-3 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-500">
+                    <span>* DB 영속화 저장 완료 (서버 재부팅 시에도 유지)</span>
+                    <span class="flex items-center gap-1"><i data-lucide="database" class="w-3 h-3 text-slate-400"></i> MarketBriefing Entity</span>
                 </div>
             </div>
 
         </div>
+
+        <!-- 3. 중간 영역: 공포탐욕지수 시계열 추이 차트 (ApexCharts) -->
+        <div class="bg-[#111726]/90 border border-slate-800/80 rounded-2xl p-6 shadow-xl">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i data-lucide="line-chart" class="w-4 h-4 text-indigo-400"></i>
+                        시장 심리 지표 시계열 추이 (Timeline Chart)
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-0.5">정기 스케줄러 및 실시간 분석에 의해 누적 기록된 공포·탐욕 지수 변화 그래프</p>
+                </div>
+                <div class="flex items-center gap-2 text-xs bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg text-slate-400">
+                    <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 inline-block"></span>
+                    <span>최근 <strong id="history-count" class="text-white" th:text="${#lists.size(history)}">0</strong>회 산출 기록</span>
+                </div>
+            </div>
+
+            <!-- 차트 컨테이너 -->
+            <div id="chart-timeline" class="w-full h-64 -ml-2"></div>
+        </div>
+
+        <!-- 4. 하단 영역: 실시간 뉴스 감성 분석 피드 & 필터링 -->
+        <div class="bg-[#111726]/90 border border-slate-800/80 rounded-2xl p-6 shadow-xl space-y-4">
+            
+            <!-- 테이블 상단 툴바: 필터 탭 & 검색창 -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i data-lucide="newspaper" class="w-4 h-4 text-indigo-400"></i>
+                        실시간 뉴스 감성 분석 피드
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-400" th:text="${#lists.size(articles)} + '건'">50건</span>
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-0.5">네이버 금융 최신 기사별 Gemini -1.0 ~ +1.0 점수 및 시장 영향 평가</p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <!-- 필터 버튼 그룹 -->
+                    <div class="inline-flex rounded-lg bg-slate-900 border border-slate-800 p-1 text-xs">
+                        <button onclick="filterNews('ALL', this)" class="filter-btn px-3 py-1.5 rounded-md font-bold transition-all bg-indigo-600 text-white shadow">전체</button>
+                        <button onclick="filterNews('BULL', this)" class="filter-btn px-3 py-1.5 rounded-md font-medium text-slate-400 hover:text-white transition-all">호재만</button>
+                        <button onclick="filterNews('BEAR', this)" class="filter-btn px-3 py-1.5 rounded-md font-medium text-slate-400 hover:text-white transition-all">악재만</button>
+                        <button onclick="filterNews('NEUT', this)" class="filter-btn px-3 py-1.5 rounded-md font-medium text-slate-400 hover:text-white transition-all">중립</button>
+                    </div>
+
+                    <!-- 검색창 -->
+                    <div class="relative">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="news-search" oninput="searchNews(this.value)" placeholder="뉴스 제목 검색..." class="w-52 pl-8 pr-3 py-1.5 text-xs rounded-lg bg-slate-900 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition-colors">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 뉴스 테이블 -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-800 text-slate-400 text-xs font-semibold bg-slate-900/40">
+                            <th class="py-3 px-4 w-24">감성 점수</th>
+                            <th class="py-3 px-4 w-32 text-center">AI 판정</th>
+                            <th class="py-3 px-4">기사 제목</th>
+                            <th class="py-3 px-4 w-36 text-right">수집 시각</th>
+                        </tr>
+                    </thead>
+                    <tbody id="news-tbody" class="divide-y divide-slate-800/60 text-xs">
+                        <tr th:each="article : ${articles}" 
+                            class="news-row hover:bg-slate-800/40 transition-colors"
+                            th:data-score="${article.sentimentScore}"
+                            th:data-title="${article.title}">
+                            <!-- 점수 컬럼 -->
+                            <td class="py-3.5 px-4 font-mono font-bold"
+                                th:classappend="${article.sentimentScore >= 0.5 ? 'text-red-400' :
+                                                 (article.sentimentScore > 0 ? 'text-orange-400' :
+                                                 (article.sentimentScore == 0 ? 'text-slate-400' :
+                                                 (article.sentimentScore > -0.5 ? 'text-cyan-400' : 'text-blue-400')))}"
+                                th:text="${article.sentimentScore != null ? (article.sentimentScore > 0 ? '+' + article.sentimentScore : article.sentimentScore) : '0.0'}">
+                                +0.8
+                            </td>
+                            
+                            <!-- 상태 라벨 컬럼 -->
+                            <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                                <span th:if="${article.sentimentScore >= 0.5}" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-950/50 text-red-400 border border-red-800/60">강한 호재</span>
+                                <span th:if="${article.sentimentScore > 0 and article.sentimentScore < 0.5}" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-950/50 text-orange-400 border border-orange-800/60">약한 호재</span>
+                                <span th:if="${article.sentimentScore == 0.0}" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 border border-slate-700">중립</span>
+                                <span th:if="${article.sentimentScore < 0 and article.sentimentScore > -0.5}" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-950/50 text-cyan-400 border border-cyan-800/60">약한 악재</span>
+                                <span th:if="${article.sentimentScore <= -0.5}" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-950/50 text-blue-400 border border-blue-800/60">강한 악재</span>
+                            </td>
+
+                            <!-- 기사 제목 컬럼 -->
+                            <td class="py-3.5 px-4 pr-6">
+                                <a th:href="${article.url}" target="_blank" class="text-slate-200 hover:text-indigo-400 hover:underline flex items-center gap-1.5 group">
+                                    <span th:text="${article.title}">기사 제목</span>
+                                    <i data-lucide="external-link" class="w-3 h-3 text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity"></i>
+                                </a>
+                            </td>
+
+                            <!-- 수집 시각 -->
+                            <td class="py-3.5 px-4 text-right text-slate-500 font-mono" th:text="${#temporals.format(article.createdAt, 'HH:mm:ss')}">
+                                14:20:00
+                            </td>
+                        </tr>
+
+                        <tr th:if="${#lists.isEmpty(articles)}" id="empty-row">
+                            <td colspan="4" class="py-12 text-center text-slate-500">
+                                <i data-lucide="inbox" class="w-8 h-8 mx-auto mb-2 text-slate-600"></i>
+                                아직 수집된 기사가 없습니다. 상단의 '실시간 AI 분석' 버튼을 눌러주세요.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- 플로팅 토스트 알림 컴포넌트 -->
+    <div id="toast" class="fixed bottom-6 right-6 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white shadow-2xl flex items-center gap-3 translate-y-24 opacity-0 transition-all duration-300 z-50">
+        <i id="toast-icon" data-lucide="check-circle" class="w-5 h-5 text-emerald-400"></i>
+        <span id="toast-msg" class="text-xs font-semibold">알림 메시지</span>
     </div>
 
-    <!-- 💡 세션 유지 및 스크립트 로직 추가됨 -->
-    <script>
-        document.addEventListener("DOMContentLoaded", function() {
-            if (sessionStorage.getItem('showAiReport') === 'true') {
-                document.getElementById('ai-briefing-container').style.display = 'block';
+    <!-- 클라이언트 인터랙션 스크립트 -->
+    <script th:inline="javascript">
+        // 1. 초기 아이콘 렌더링
+        lucide.createIcons();
+
+        // 2. 게이지 바늘 각도 계산 및 회전 (-90도 ~ +90도)
+        const currentScore = /*[[${fearGreedIndex}]]*/ 50.0;
+        
+        function updateGaugeNeedle(score) {
+            // score 0 -> -90deg, score 50 -> 0deg, score 100 -> +90deg
+            const angle = (score / 100) * 180 - 90;
+            const needleGroup = document.getElementById('gauge-needle-group');
+            if (needleGroup) {
+                needleGroup.style.transform = `rotate(${angle}deg)`;
             }
+        }
+
+        // 페이지 로드 후 부드럽게 바늘 회전
+        setTimeout(() => {
+            updateGaugeNeedle(currentScore);
+        }, 200);
+
+        // 3. ApexCharts 시계열 추이 차트 렌더링
+        const historyData = /*[[${history}]]*/ [];
+        
+        // 시간 오름차순으로 정렬 (과거 -> 최신)
+        const sortedHistory = [...historyData].reverse();
+        const chartCategories = sortedHistory.map(item => {
+            const date = new Date(item.createdAt);
+            return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
         });
+        const chartSeriesData = sortedHistory.map(item => item.score);
 
-        function startScraping(btn) {
-            const progressContainer = document.getElementById('progress-container');
-            const progressBar = document.getElementById('progress-bar');
-            const progressText = document.getElementById('progress-text');
+        // 기본 데이터가 없을 경우 현재 점수로 단일 표시
+        const finalCategories = chartCategories.length > 0 ? chartCategories : ['현재'];
+        const finalSeries = chartSeriesData.length > 0 ? chartSeriesData : [currentScore];
 
-            btn.style.display = 'none';
-            progressContainer.style.display = 'flex';
-
-            let progress = 0;
-            const interval = setInterval(() => {
-                if (progress < 90) {
-                    const increment = Math.floor(Math.random() * 4) + 2; 
-                    progress = Math.min(progress + increment, 93); 
-                    
-                    progressBar.style.width = progress + '%';
-                    progressText.innerText = progress + '%';
+        const chartOptions = {
+            series: [{
+                name: '공포·탐욕 지수',
+                data: finalSeries
+            }],
+            chart: {
+                type: 'area',
+                height: 250,
+                toolbar: { show: false },
+                background: 'transparent',
+                zoom: { enabled: false }
+            },
+            theme: { mode: 'dark' },
+            colors: ['#6366F1'],
+            stroke: {
+                curve: 'smooth',
+                width: 3
+            },
+            fill: {
+                type: 'gradient',
+                gradient: {
+                    shadeIntensity: 1,
+                    opacityFrom: 0.45,
+                    opacityTo: 0.05,
+                    stops: [0, 90, 100]
                 }
-            }, 600); 
+            },
+            dataLabels: { enabled: false },
+            grid: {
+                borderColor: '#1E293B',
+                strokeDashArray: 4
+            },
+            xaxis: {
+                categories: finalCategories,
+                labels: {
+                    style: { colors: '#64748B', fontSize: '11px' }
+                },
+                axisBorder: { show: false },
+                axisTicks: { show: false }
+            },
+            yaxis: {
+                min: 0,
+                max: 100,
+                tickAmount: 4,
+                labels: {
+                    style: { colors: '#64748B', fontSize: '11px' },
+                    formatter: val => Math.round(val)
+                }
+            },
+            tooltip: {
+                theme: 'dark',
+                y: {
+                    formatter: val => `${val.toFixed(1)} 점`
+                }
+            }
+        };
+
+        const chartElement = document.querySelector("#chart-timeline");
+        if (chartElement) {
+            const chart = new ApexCharts(chartElement, chartOptions);
+            chart.render();
+        }
+
+        // 4. 뉴스 탭 필터링
+        function filterNews(type, btn) {
+            // 버튼 스타일 갱신
+            document.querySelectorAll('.filter-btn').forEach(b => {
+                b.classList.remove('bg-indigo-600', 'text-white', 'shadow');
+                b.classList.add('text-slate-400');
+            });
+            btn.classList.remove('text-slate-400');
+            btn.classList.add('bg-indigo-600', 'text-white', 'shadow');
+
+            const rows = document.querySelectorAll('.news-row');
+            rows.forEach(row => {
+                const score = parseFloat(row.getAttribute('data-score')) || 0.0;
+                let show = false;
+
+                if (type === 'ALL') show = true;
+                else if (type === 'BULL' && score > 0) show = true;
+                else if (type === 'BEAR' && score < 0) show = true;
+                else if (type === 'NEUT' && score === 0.0) show = true;
+
+                row.style.display = show ? '' : 'none';
+            });
+        }
+
+        // 5. 뉴스 실시간 키워드 검색
+        function searchNews(keyword) {
+            const term = keyword.toLowerCase().trim();
+            const rows = document.querySelectorAll('.news-row');
+            rows.forEach(row => {
+                const title = (row.getAttribute('data-title') || '').toLowerCase();
+                row.style.display = title.includes(term) ? '' : 'none';
+            });
+        }
+
+        // 6. 다음 자동 수집 카운트다운 타이머 (10분 주기 시뮬레이션)
+        let secondsLeft = 600;
+        const countdownEl = document.getElementById('countdown-text');
+        setInterval(() => {
+            if (secondsLeft > 0) {
+                secondsLeft--;
+                const mins = Math.floor(secondsLeft / 60).toString().padStart(2, '0');
+                const secs = (secondsLeft % 60).toString().padStart(2, '0');
+                countdownEl.innerText = `${mins}:${secs}`;
+            } else {
+                secondsLeft = 600;
+            }
+        }, 1000);
+
+        // 7. 실시간 스크래핑 & 분석 트리거
+        function triggerScrape() {
+            const btn = document.getElementById('scrape-btn');
+            const icon = document.getElementById('btn-icon');
+            const label = document.getElementById('btn-label');
+
+            btn.disabled = true;
+            btn.classList.add('opacity-75', 'cursor-not-allowed');
+            icon.classList.add('animate-spin');
+            label.innerText = 'AI 분석 진행 중...';
 
             fetch('/scrape')
-                .then(response => {
-                    if (!response.ok) throw new Error("서버 응답 오류");
-                    return response.text();
+                .then(res => {
+                    if (!res.ok) throw new Error('서버 응답 실패');
+                    return res.text();
                 })
                 .then(data => {
-                    clearInterval(interval);
-                    progressBar.style.width = '100%';
-                    progressText.innerText = '100%';
-                    
-                    // 세션 스토리지에 리포트 노출 상태 저장
-                    sessionStorage.setItem('showAiReport', 'true');
-                    
+                    showToast('성공적으로 실시간 기사 수집 및 AI 분석이 완료되었습니다!', 'success');
                     setTimeout(() => {
                         window.location.reload();
-                    }, 600); 
+                    }, 1200);
                 })
-                .catch(error => {
-                    clearInterval(interval);
-                    alert("스크래핑 중 서버 오류가 발생했습니다.");
-                    
-                    btn.style.display = 'inline-flex';
-                    progressContainer.style.display = 'none';
-                    progressBar.style.width = '0%';
-                    progressText.innerText = '0%';
-                    console.error(error);
+                .catch(err => {
+                    console.error(err);
+                    showToast('분석 도중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.', 'error');
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-75', 'cursor-not-allowed');
+                    icon.classList.remove('animate-spin');
+                    label.innerText = '실시간 AI 분석';
                 });
+        }
+
+        // 8. 플로팅 토스트 표시 함수
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-msg');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastMsg.innerText = msg;
+            if (type === 'success') {
+                toastIcon.setAttribute('data-lucide', 'check-circle');
+                toastIcon.className = 'w-5 h-5 text-emerald-400';
+            } else {
+                toastIcon.setAttribute('data-lucide', 'alert-circle');
+                toastIcon.className = 'w-5 h-5 text-rose-400';
+            }
+            lucide.createIcons();
+
+            toast.classList.remove('translate-y-24', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-24', 'opacity-0');
+            }, 3000);
         }
     </script>
 </body>
