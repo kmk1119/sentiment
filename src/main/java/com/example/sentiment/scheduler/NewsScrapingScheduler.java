@@ -22,7 +22,7 @@ public class NewsScrapingScheduler {
     }
 
     /**
-     * 기본 10분마다 자동으로 네이버 금융 뉴스를 스크래핑하고 AI 분석을 수행합니다.
+     * 기본 10분마다 자동으로 네이버 뉴스 증권 섹션을 스크래핑하고 AI 분석을 수행합니다.
      * application.properties 에서 주기 및 활성화 여부를 조정할 수 있습니다.
      */
     @Scheduled(cron = "${scheduler.scraping.cron:0 */10 * * * *}")

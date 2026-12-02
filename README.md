@@ -1,7 +1,17 @@
 # 📈 Sentiment — AI 기반 시장 공포·탐욕 지수 대시보드
 
-네이버 금융 주요 뉴스를 주기적으로 수집하고, **Google Gemini**로 각 기사 제목의 시장 영향(감성 점수)을 평가해
+네이버 뉴스 증권 섹션의 최신 기사를 주기적으로 수집하고, **Google Gemini**로 각 기사 제목의 시장 영향(감성 점수)을 평가해
 **공포·탐욕 지수(Fear & Greed Index)** 와 **AI 시장 브리핑**을 한 화면에서 보여주는 Spring Boot 웹 애플리케이션입니다.
+
+<br>
+
+## 🖼 화면
+
+<p>
+  <img src="docs/screenshots/dashboard-desktop.png" alt="데스크톱 대시보드: 공포·탐욕 지수 스펙트럼, AI 시장 요약, 지수 추이 차트" width="72%">
+  &nbsp;
+  <img src="docs/screenshots/dashboard-mobile.png" alt="모바일 대시보드" width="24%">
+</p>
 
 <br>
 
@@ -9,7 +19,7 @@
 
 | 기능 | 설명 |
 | --- | --- |
-| 📰 뉴스 자동 수집 | Jsoup으로 [네이버 금융 주요뉴스](https://finance.naver.com/news/mainnews.naver)를 크롤링. 이미 저장된 URL은 건너뜀 |
+| 📰 뉴스 자동 수집 | Jsoup으로 [네이버 뉴스 경제 > 증권 섹션](https://news.naver.com/breakingnews/section/101/258)을 크롤링. 이미 저장된 URL과 같은 제목의 중복 속보는 건너뜀 |
 | ⏱️ 스케줄러 | 기본 **10분마다** 자동 수집·분석 (`scheduler.scraping.cron`으로 조정, `scheduler.scraping.enabled`로 on/off) |
 | 🤖 배치 감성 분석 | 신규 기사 제목 전체를 **한 번의 Gemini 호출**로 채점(-1.0 ~ 1.0). 배치 응답에서 빠진 기사만 단건 호출로 재시도 |
 | 🌡️ 공포·탐욕 지수 | 최신 50개 기사 점수의 평균을 0~100으로 변환하고, 산출할 때마다 히스토리 테이블에 기록 |
@@ -38,7 +48,7 @@
             │
             ▼
 ScrapingService.scrapeNews()
-   1. 네이버 금융 주요뉴스 크롤링 → DB에 없는 URL만 추림
+   1. 네이버 뉴스 증권 섹션 크롤링 → DB에 없는 URL만 추림
    2. GeminiService.analyzeSentimentScoresBatch()  ── 1회 호출로 일괄 채점
         └ 누락된 기사는 analyzeSentimentScore()로 단건 재시도
    3. Article 저장
@@ -123,7 +133,7 @@ sentiment/
 │   │   │   ├── 📂 service/
 │   │   │   │   ├── ☕ GeminiService.java              (Gemini 감성 채점·브리핑 생성)
 │   │   │   │   ├── ☕ IndexService.java               (공포·탐욕 지수 계산·기록)
-│   │   │   │   └── ☕ ScrapingService.java            (네이버 금융 크롤링 파이프라인)
+│   │   │   │   └── ☕ ScrapingService.java            (네이버 뉴스 크롤링 파이프라인)
 │   │   │   └── ☕ SentimentApplication.java           (스프링 부트 실행 클래스)
 │   │   │
 │   │   └── 📂 resources/

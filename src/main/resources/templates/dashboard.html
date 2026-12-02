@@ -68,6 +68,8 @@
         .top-meta { display: flex; align-items: center; gap: 20px; font-size: 13px; color: var(--ink-2); }
         .top-meta .when { display: flex; flex-direction: column; line-height: 1.35; text-align: right; }
         .top-meta .when small { color: var(--ink-3); font-size: 12px; }
+        .top-meta .when.stale b,
+        .top-meta .when.stale small { color: var(--xgreed); }
 
         .btn {
             display: inline-flex; align-items: center; gap: 8px;
@@ -168,7 +170,7 @@
 
         .news { list-style: none; margin: 0; padding: 0; background: var(--surface); border-radius: var(--r-md); }
         .news-row {
-            display: grid; grid-template-columns: 132px 76px 1fr 64px; align-items: center; gap: 20px;
+            display: grid; grid-template-columns: 132px 76px 1fr 80px; align-items: center; gap: 20px;
             padding: 14px 24px; border-top: 1px solid var(--line);
         }
         .news-row:first-child { border-top: 0; }
@@ -235,8 +237,8 @@
             <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>시장 체온</a>
             <div class="top-meta">
                 <div class="when">
-                    <span>마지막 분석 <b id="last-run" class="num">—</b></span>
-                    <small>10분마다 새 기사를 자동으로 분석합니다</small>
+                    <span>마지막 분석 <b id="last-run" class="num">기록 없음</b></span>
+                    <small id="run-note">10분마다 새 기사를 자동으로 분석합니다</small>
                 </div>
                 <button id="scrape-btn" class="btn" type="button" onclick="triggerScrape()">
                     <i data-lucide="refresh-cw" aria-hidden="true"></i>
@@ -251,7 +253,7 @@
         <section class="hero wrap" aria-labelledby="hero-status">
             <div class="hero-head">
                 <div>
-                    <p class="hero-lead">지금 국내 증시는</p>
+                    <p id="hero-lead" class="hero-lead">지금 국내 증시는</p>
                     <h1 id="hero-status" class="hero-status" th:text="${status}">중립</h1>
                 </div>
                 <div class="hero-score">
@@ -274,7 +276,7 @@
                 </div>
             </div>
 
-            <p class="hero-note">네이버 금융 주요 뉴스 최근 50건을 AI가 -1(악재)부터 +1(호재)까지 채점하고, 그 평균을 0~100으로 바꾼 값입니다. 50보다 높으면 시장이 낙관적, 낮으면 불안해하고 있다는 뜻입니다.</p>
+            <p class="hero-note">네이버 뉴스 증권 섹션의 최근 기사 50건을 AI가 -1(악재)부터 +1(호재)까지 채점하고, 그 평균을 0~100으로 바꾼 값입니다. 50보다 높으면 시장이 낙관적, 낮으면 불안해하고 있다는 뜻입니다.</p>
         </section>
 
         <!-- 브리핑 · 추이 -->
@@ -347,7 +349,7 @@
                         <small th:text="${s >= 0.5 ? '강한 호재' : (s > 0 ? '약한 호재' : (s == 0 ? '중립' : (s > -0.5 ? '약한 악재' : '강한 악재')))}">강한 호재</small>
                     </div>
                     <a class="news-title" th:href="${article.url}" target="_blank" rel="noopener" th:text="${article.title}">기사 제목</a>
-                    <time class="news-time num" th:text="${#temporals.format(article.createdAt, 'HH:mm')}">14:20</time>
+                    <time class="news-time num" th:attr="datetime=${article.createdAt}" th:text="${#temporals.format(article.createdAt, 'M/d HH:mm')}">9/4 14:20</time>
                 </li>
                 <li th:if="${#lists.isEmpty(articles)}" class="news-empty">
                     <p>아직 분석한 기사가 없습니다.</p>
@@ -376,11 +378,26 @@
         // 2. 직전 분석 대비 변화 · 마지막 분석 시각 (history는 최신순)
         const pad = n => String(n).padStart(2, '0');
         const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        // 스케줄러가 10분 주기이므로 30분 넘게 새 기록이 없으면 '멈춤'으로 본다
+        const STALE_MIN = 30;
+        const ago = min => min < 1 ? '방금'
+            : min < 60 ? `${Math.floor(min)}분 전`
+            : min < 1440 ? `${Math.floor(min / 60)}시간 전`
+            : `${Math.floor(min / 1440)}일 전`;
+        const fullDate = d => `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${hm(d)}`;
         if (historyData.length > 0) {
             const last = new Date(historyData[0].createdAt);
-            const today = new Date().toDateString() === last.toDateString();
-            document.getElementById('last-run').textContent =
-                (today ? '오늘 ' : `${last.getMonth() + 1}/${last.getDate()} `) + hm(last);
+            const ageMin = (Date.now() - last) / 60000;
+            const lastRun = document.getElementById('last-run');
+            lastRun.textContent = ago(ageMin);
+            lastRun.title = fullDate(last);
+            if (ageMin > STALE_MIN) {
+                document.querySelector('.top-meta .when').classList.add('stale');
+                document.getElementById('run-note').textContent = '자동 분석이 멈춰 있습니다. 지금 분석하기로 갱신하세요';
+                const sameYear = last.getFullYear() === new Date().getFullYear();
+                document.getElementById('hero-lead').textContent =
+                    `${sameYear ? '' : last.getFullYear() + '년 '}${last.getMonth() + 1}월 ${last.getDate()}일 ${hm(last)} 기준 국내 증시는`;
+            }
         }
         if (historyData.length > 1) {
             const diff = historyData[0].score - historyData[1].score;
