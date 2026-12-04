@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.example.sentiment.dto.ScrapeResult;
 import com.example.sentiment.service.ScrapingService;
 
 import lombok.extern.slf4j.Slf4j;
@@ -33,11 +34,11 @@ public class NewsScrapingScheduler {
         }
 
         log.info(">>> [스케줄러] 정기 뉴스 수집 및 AI 감성 분석 시작 <<<");
-        try {
-            scrapingService.scrapeNews();
-            log.info(">>> [스케줄러] 정기 뉴스 수집 및 AI 감성 분석 완료 <<<");
-        } catch (Exception e) {
-            log.error(">>> [스케줄러] 정기 뉴스 수집 중 오류 발생: {} <<<", e.getMessage(), e);
+        ScrapeResult result = scrapingService.scrapeNews();
+        if (result.healthy()) {
+            log.info(">>> [스케줄러] 정기 수집 종료: {} - {} <<<", result.status(), result.message());
+        } else {
+            log.error(">>> [스케줄러] 정기 수집 실패: {} - {} <<<", result.status(), result.message());
         }
     }
 }

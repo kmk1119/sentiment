@@ -79,5 +79,23 @@ class IndexServiceTest {
         assertEquals("탐욕", IndexService.determineStatus(65.0));
         assertEquals("극단적 탐욕", IndexService.determineStatus(85.0));
     }
-}
 
+    @Test
+    void 조회용_지수와_기록용_지수는_같은_값이고_기록에는_반영_기사_수가_남는다() {
+        List<Article> articles = List.of(
+                new Article("상승", "http://example.com/a", 0.6),
+                new Article("채점 실패", "http://example.com/b", null),
+                new Article("하락", "http://example.com/c", -0.2));
+        when(articleRepository.findTop50ByOrderByCreatedAtDesc()).thenReturn(articles);
+
+        double shown = indexService.calculateFearAndGreedIndex();
+        double recorded = indexService.calculateAndRecordIndex();
+
+        assertEquals(shown, recorded);
+        org.mockito.ArgumentCaptor<FearAndGreedHistory> captor = org.mockito.ArgumentCaptor.forClass(FearAndGreedHistory.class);
+        verify(historyRepository).save(captor.capture());
+        assertEquals(60.0, captor.getValue().getScore());   // (0.6 - 0.2) / 2 = 0.2 → 60.0
+        assertEquals(2, captor.getValue().getArticleCount()); // null 점수 기사는 제외
+        assertEquals("탐욕", captor.getValue().getStatus());
+    }
+}

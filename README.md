@@ -30,6 +30,10 @@
 
 <br>
 
+> 🔧 수집 파이프라인의 동시성·API 보호·테스트 구조를 개선한 과정은 [docs/backend-improvements.md](docs/backend-improvements.md)에 문제 → 원인 → 해결 → 검증 순서로 정리했습니다.
+
+<br>
+
 ## 🛠 기술 스택
 
 - **Backend**: Java 25, Spring Boot 4.1 (Web MVC, Data JPA, Cache, Scheduling, Actuator), Lombok
@@ -44,16 +48,19 @@
 ## 🔄 동작 흐름
 
 ```
-[스케줄러 10분 주기]  또는  [대시보드 "수집" 버튼 → GET /scrape]
+[스케줄러 10분 주기]  또는  [대시보드 "지금 분석하기" 버튼 → POST /scrape]
             │
             ▼
-ScrapingService.scrapeNews()
-   1. 네이버 뉴스 증권 섹션 크롤링 → DB에 없는 URL만 추림
+ScrapingService.scrapeNews()   ── 실행 중이면 건너뜀(SKIPPED_ALREADY_RUNNING)
+   1. NewsPageFetcher로 목록 페이지 수집 → NaverNewsParser로 파싱
+        └ 기사 링크가 없으면 LAYOUT_CHANGED로 종료 (페이지 구조 변경 감지)
+      DB에 없는 URL만 추림
    2. GeminiService.analyzeSentimentScoresBatch()  ── 1회 호출로 일괄 채점
         └ 누락된 기사는 analyzeSentimentScore()로 단건 재시도
    3. Article 저장
    4. IndexService.calculateAndRecordIndex()  ── 지수 계산 + FearAndGreedHistory 저장
    5. GeminiService.generateMarketBriefing()  ── 브리핑 생성 + MarketBriefing 저장
+   → ScrapeResult(status, savedCount, message) 반환, /actuator/health 의 scraping 항목에 반영
             │
             ▼
 GET /  →  dashboard.html (지수 · 브리핑 · 추이 차트 · 기사 목록)
@@ -84,12 +91,13 @@ GET /  →  dashboard.html (지수 · 브리핑 · 추이 차트 · 기사 목�
 | Method | Path | 설명 |
 | --- | --- | --- |
 | GET | `/` | 대시보드 화면 |
-| GET | `/scrape` | 뉴스 수집 + 감성 분석 즉시 실행 |
+| POST | `/scrape` | 뉴스 수집 + 감성 분석 즉시 실행. `scrape.admin-token` 설정 시 `X-Admin-Token` 헤더 필요, 60초 쿨다운. 응답: 200 / 401 / 409(실행 중) / 429(쿨다운) / 502(네이버·Gemini 실패) |
 | GET | `/index` | 현재 지수를 텍스트로 반환 |
 | GET | `/api/v1/market/index` | `{ "index": 62.3, "status": "탐욕" }` |
 | GET | `/api/v1/market/briefing` | 최신 AI 브리핑 `{ summary, pros[], cons[] }` |
 | GET | `/api/v1/market/history` | 최근 30회 지수 기록 |
 | GET | `/api/v1/market/articles` | 최신 기사 50건 |
+| GET | `/actuator/health` | 앱 상태 + 마지막 수집 결과(`scraping`) |
 
 <br>
 
@@ -115,15 +123,24 @@ sentiment/
 │   │   │   ├── 📂 config/
 │   │   │   │   └── ☕ AppConfig.java                  (캐시·스케줄링·JPA Auditing·RestTemplate 설정)
 │   │   │   ├── 📂 controller/
-│   │   │   │   ├── ☕ ArticleController.java          (대시보드 화면, /scrape, /index)
-│   │   │   │   └── ☕ MarketApiController.java        (/api/v1/market REST API)
+│   │   │   │   ├── ☕ ArticleController.java          (대시보드 화면, /index)
+│   │   │   │   ├── ☕ MarketApiController.java        (/api/v1/market REST API)
+│   │   │   │   ├── ☕ ScrapeController.java           (POST /scrape: 토큰·쿨다운·상태별 응답)
+│   │   │   │   └── ☕ ManualScrapeLimiter.java        (수동 수집 전역 쿨다운)
+│   │   │   ├── 📂 crawler/
+│   │   │   │   ├── ☕ NewsPageFetcher.java            (목록 페이지 수집 인터페이스)
+│   │   │   │   ├── ☕ JsoupNewsPageFetcher.java       (Jsoup 구현)
+│   │   │   │   └── ☕ NaverNewsParser.java            (HTML → 기사 목록, 구조 변경 감지)
 │   │   │   ├── 📂 dto/
 │   │   │   │   ├── ☕ AiBriefingResponseDto.java      (AI 브리핑 응답)
+│   │   │   │   ├── ☕ ScrapeResult.java               (수집 1회 실행 결과)
 │   │   │   │   └── ☕ ScrapedNewsItem.java            (수집 직후 기사 임시 객체)
 │   │   │   ├── 📂 entity/
 │   │   │   │   ├── ☕ Article.java                    (기사 + 감성 점수)
 │   │   │   │   ├── ☕ FearAndGreedHistory.java        (지수 시계열 기록)
 │   │   │   │   └── ☕ MarketBriefing.java             (AI 시장 브리핑)
+│   │   │   ├── 📂 monitoring/
+│   │   │   │   └── ☕ ScrapingHealthIndicator.java    (/actuator/health 수집 상태)
 │   │   │   ├── 📂 repository/                         (Spring Data JPA)
 │   │   │   │   ├── ☕ ArticleRepository.java
 │   │   │   │   ├── ☕ FearAndGreedHistoryRepository.java
@@ -131,9 +148,10 @@ sentiment/
 │   │   │   ├── 📂 scheduler/
 │   │   │   │   └── ☕ NewsScrapingScheduler.java      (주기적 자동 수집)
 │   │   │   ├── 📂 service/
+│   │   │   │   ├── ☕ FearGreedCalculator.java        (지수 계산 규칙, 순수 함수)
 │   │   │   │   ├── ☕ GeminiService.java              (Gemini 감성 채점·브리핑 생성)
 │   │   │   │   ├── ☕ IndexService.java               (공포·탐욕 지수 계산·기록)
-│   │   │   │   └── ☕ ScrapingService.java            (네이버 뉴스 크롤링 파이프라인)
+│   │   │   │   └── ☕ ScrapingService.java            (수집 파이프라인, 중복 실행 방지)
 │   │   │   └── ☕ SentimentApplication.java           (스프링 부트 실행 클래스)
 │   │   │
 │   │   └── 📂 resources/
@@ -147,8 +165,10 @@ sentiment/
 │   │
 │   └── 📂 test/java/com/example/sentiment/
 │       ├── ☕ SentimentApplicationTests.java
-│       └── 📂 service/
-│           └── ☕ IndexServiceTest.java               (지수 계산·상태 판정 단위 테스트)
+│       ├── 📂 controller/                             (POST /scrape, 쿨다운 테스트)
+│       ├── 📂 crawler/                                (HTML 픽스처 파싱 테스트)
+│       └── 📂 service/                                (지수 계산, 수집 파이프라인·동시 실행 테스트)
+│   └── 📂 test/resources/fixtures/naver/              (네이버 목록 HTML 픽스처)
 ├── 📄 pom.xml                                         (Maven 설정)
 ├── 📄 package.json                                    (Tailwind CSS 빌드 스크립트)
 ├── 📄 tailwind.config.js
@@ -193,7 +213,7 @@ mvnw.cmd spring-boot:run
 ./mvnw spring-boot:run
 ```
 
-브라우저에서 <http://localhost:8080> 에 접속합니다. 처음에는 데이터가 없으므로 대시보드의 수집 버튼을 누르거나 <http://localhost:8080/scrape> 를 호출하세요.
+브라우저에서 <http://localhost:8080> 에 접속합니다. 처음에는 데이터가 없으므로 대시보드의 "지금 분석하기" 버튼을 누르거나 `curl -X POST http://localhost:8080/scrape` 를 호출하세요.
 
 ### 5. (선택) Tailwind CSS 빌드
 
@@ -218,3 +238,5 @@ npm run tailwind:build   # input.css → output.css, 변경 감지 모드
 | `scheduler.scraping.enabled` | `true` | 자동 수집 사용 여부 |
 | `scheduler.scraping.cron` | `0 */10 * * * *` | 자동 수집 주기 (10분) |
 | `spring.jpa.show-sql` | `true` | 실행 SQL 로그 출력 |
+| `scrape.admin-token` | (빈 값) | 설정하면 `POST /scrape`에 `X-Admin-Token` 헤더 필요. 배포 시 `application-secret.properties`에 지정 |
+| `scrape.manual-cooldown` | `60s` | 수동 수집 전역 쿨다운 |

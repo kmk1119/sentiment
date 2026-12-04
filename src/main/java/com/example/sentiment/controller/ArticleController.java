@@ -12,31 +12,20 @@ import com.example.sentiment.entity.FearAndGreedHistory;
 import com.example.sentiment.repository.ArticleRepository;
 import com.example.sentiment.service.GeminiService;
 import com.example.sentiment.service.IndexService;
-import com.example.sentiment.service.ScrapingService;
 
 @Controller
 public class ArticleController {
 
-    private final ScrapingService scrapingService;
     private final GeminiService geminiService;
     private final IndexService indexService;
     private final ArticleRepository articleRepository;
 
-    public ArticleController(ScrapingService scrapingService,
-                             GeminiService geminiService,
+    public ArticleController(GeminiService geminiService,
                              IndexService indexService,
                              ArticleRepository articleRepository) {
-        this.scrapingService = scrapingService;
         this.geminiService = geminiService;
         this.indexService = indexService;
         this.articleRepository = articleRepository;
-    }
-
-    @GetMapping("/scrape")
-    @ResponseBody
-    public String runScraping() {
-        scrapingService.scrapeNews();
-        return "뉴스 스크래핑 및 감성 분석 완료!";
     }
 
     @GetMapping("/index")

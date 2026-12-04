@@ -33,30 +33,7 @@ public class IndexService {
     @Cacheable(value = "fearGreedIndex")
     @Transactional(readOnly = true)
     public double calculateFearAndGreedIndex() {
-        List<Article> articles = articleRepository.findTop50ByOrderByCreatedAtDesc();
-
-        if (articles.isEmpty()) {
-            return 50.0;
-        }
-
-        double totalScore = 0.0;
-        int count = 0;
-
-        for (Article article : articles) {
-            if (article.getSentimentScore() != null) {
-                totalScore += article.getSentimentScore();
-                count++;
-            }
-        }
-
-        if (count == 0) {
-            return 50.0;
-        }
-
-        double averageScore = totalScore / count;
-        double index = (averageScore + 1.0) * 50;
-
-        return Math.round(index * 10.0) / 10.0;
+        return currentSnapshot().index();
     }
 
     /**
@@ -66,30 +43,17 @@ public class IndexService {
     @CacheEvict(value = {"fearGreedIndex", "recentArticles"}, allEntries = true)
     @Transactional
     public double calculateAndRecordIndex() {
+        FearGreedCalculator.Snapshot snapshot = currentSnapshot();
+        historyRepository.save(new FearAndGreedHistory(snapshot.index(), snapshot.status(), snapshot.articleCount()));
+
+        log.info("공포·탐욕 지수 산출 및 히스토리 기록 완료: score={}, status={}, articleCount={}",
+                snapshot.index(), snapshot.status(), snapshot.articleCount());
+        return snapshot.index();
+    }
+
+    private FearGreedCalculator.Snapshot currentSnapshot() {
         List<Article> articles = articleRepository.findTop50ByOrderByCreatedAtDesc();
-        double index = 50.0;
-        int count = 0;
-
-        if (!articles.isEmpty()) {
-            double totalScore = 0.0;
-            for (Article article : articles) {
-                if (article.getSentimentScore() != null) {
-                    totalScore += article.getSentimentScore();
-                    count++;
-                }
-            }
-            if (count > 0) {
-                double averageScore = totalScore / count;
-                index = Math.round(((averageScore + 1.0) * 50) * 10.0) / 10.0;
-            }
-        }
-
-        String status = determineStatus(index);
-        FearAndGreedHistory history = new FearAndGreedHistory(index, status, count);
-        historyRepository.save(history);
-
-        log.info("공포·탐욕 지수 산출 및 히스토리 기록 완료: score={}, status={}, articleCount={}", index, status, count);
-        return index;
+        return FearGreedCalculator.fromArticles(articles);
     }
 
     @Transactional(readOnly = true)
@@ -98,10 +62,6 @@ public class IndexService {
     }
 
     public static String determineStatus(double index) {
-        if (index <= 24) return "극단적 공포";
-        if (index < 45) return "공포";
-        if (index <= 55) return "중립";
-        if (index <= 75) return "탐욕";
-        return "극단적 탐욕";
+        return FearGreedCalculator.determineStatus(index);
     }
 }
