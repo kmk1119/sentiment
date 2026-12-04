@@ -17,7 +17,11 @@ public record ScrapeResult(Status status, int savedCount, String message) {
         /** 기사 목록 셀렉터에 아무것도 걸리지 않음: 네이버 페이지 구조 변경 의심 */
         LAYOUT_CHANGED,
         /** 네트워크·DB 등 예외로 실패 */
-        FAILED
+        FAILED,
+        /** 수동 실행 쿨다운에 걸려 실행하지 않음 */
+        RATE_LIMITED,
+        /** 관리자 토큰이 없거나 틀려 실행하지 않음 */
+        UNAUTHORIZED
     }
 
     public static ScrapeResult completed(int savedCount) {
@@ -38,6 +42,14 @@ public record ScrapeResult(Status status, int savedCount, String message) {
 
     public static ScrapeResult failed(String reason) {
         return new ScrapeResult(Status.FAILED, 0, "수집에 실패했습니다: " + reason);
+    }
+
+    public static ScrapeResult rateLimited(long retryAfterSeconds) {
+        return new ScrapeResult(Status.RATE_LIMITED, 0, "잠시 후 다시 시도하세요. " + retryAfterSeconds + "초 뒤에 실행할 수 있습니다.");
+    }
+
+    public static ScrapeResult unauthorized() {
+        return new ScrapeResult(Status.UNAUTHORIZED, 0, "관리자 토큰이 없거나 일치하지 않습니다.");
     }
 
     /** 수집 파이프라인이 정상 동작했는지(새 기사 유무와 무관). 헬스체크 판단에 쓴다. */

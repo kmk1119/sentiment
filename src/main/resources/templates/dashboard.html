@@ -494,19 +494,52 @@
             btn.classList.add('busy');
             label.textContent = '분석하는 중…';
 
-            fetch('/scrape')
-                .then(res => { if (!res.ok) throw new Error(res.status); return res.text(); })
-                .then(() => {
-                    showToast('분석을 마쳤습니다. 새 결과를 불러옵니다.');
-                    setTimeout(() => location.reload(), 1000);
+            const reset = () => {
+                btn.disabled = false;
+                btn.classList.remove('busy');
+                label.textContent = '지금 분석하기';
+            };
+
+            requestScrape()
+                .then(({ res, body }) => {
+                    if (res.ok) {
+                        showToast((body && body.message ? body.message + ' ' : '') + '새 결과를 불러옵니다.');
+                        setTimeout(() => location.reload(), 1000);
+                        return;
+                    }
+                    if (res.status === 401) {
+                        localStorage.removeItem('scrapeToken');
+                        showToast('관리자 토큰이 필요합니다.', true);
+                    } else {
+                        // 409(실행 중) · 429(쿨다운) · 502(네이버·Gemini 실패)는 서버가 사유를 담아 보낸다
+                        showToast(body && body.message ? body.message : '분석에 실패했습니다.', true);
+                    }
+                    reset();
                 })
                 .catch(err => {
                     console.error(err);
-                    showToast('분석에 실패했습니다. 서버 로그에서 Gemini 응답이나 크롤링 오류를 확인하세요.', true);
-                    btn.disabled = false;
-                    btn.classList.remove('busy');
-                    label.textContent = '지금 분석하기';
+                    showToast('서버에 연결하지 못했습니다.', true);
+                    reset();
                 });
+        }
+
+        // 관리자 토큰이 설정된 서버면 401을 받은 뒤 한 번 묻고, 브라우저에 보관해 다음부터 자동으로 보낸다
+        async function requestScrape() {
+            const send = token => fetch('/scrape', {
+                method: 'POST',
+                headers: token ? { 'X-Admin-Token': token } : {}
+            }).then(async res => ({ res, body: await res.json().catch(() => null) }));
+
+            let token = localStorage.getItem('scrapeToken');
+            let result = await send(token);
+            if (result.res.status === 401) {
+                token = prompt('관리자 토큰을 입력하세요');
+                if (token) {
+                    result = await send(token);
+                    if (result.res.ok) localStorage.setItem('scrapeToken', token);
+                }
+            }
+            return result;
         }
 
         function showToast(msg, isError = false) {
