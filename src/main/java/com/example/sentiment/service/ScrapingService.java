@@ -5,11 +5,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.jsoup.nodes.Document;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.example.sentiment.crawler.NaverNewsParser;
 import com.example.sentiment.crawler.NaverNewsParser.ParseResult;
@@ -24,7 +24,10 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 수집 파이프라인: 목록 수집 → 신규 기사 선별 → Gemini 채점 → 저장 → 지수 기록 → 브리핑 생성.
- * 페이지 수집(NewsPageFetcher)과 파싱(NaverNewsParser)을 분리해 네트워크 없이 테스트할 수 있게 했다.
+ *
+ * <p>스케줄러와 수동 실행이 같은 인스턴스를 공유하므로 한 번에 하나만 실행되도록 막는다.
+ * 메서드 전체에 걸려 있던 {@code @Transactional}은 제거했다. 외부 HTTP 호출(네이버·Gemini, 수십 초)
+ * 동안 DB 커넥션을 붙잡고 있을 이유가 없고, 저장·지수 기록은 각 리포지토리/서비스의 트랜잭션으로 충분하다.
  */
 @Slf4j
 @Service
@@ -36,6 +39,9 @@ public class ScrapingService {
     private final NewsPageFetcher pageFetcher;
     private final NaverNewsParser parser;
     private final Clock clock;
+
+    /** 실행 중 여부. compareAndSet으로 "확인 후 진입"을 원자적으로 처리한다. */
+    private final AtomicBoolean running = new AtomicBoolean(false);
 
     private volatile ScrapeResult lastResult;
     private volatile Instant lastFinishedAt;
@@ -63,19 +69,29 @@ public class ScrapingService {
         this.clock = clock;
     }
 
-    @Transactional
     public ScrapeResult scrapeNews() {
+        if (!running.compareAndSet(false, true)) {
+            log.info("이미 수집이 진행 중이라 이번 요청은 건너뜁니다.");
+            return ScrapeResult.skippedAlreadyRunning();
+        }
+
         ScrapeResult result;
         try {
             result = runPipeline();
         } catch (Exception e) {
             log.error("뉴스 스크래핑 및 감성 분석 실패: {}", e.getMessage(), e);
             result = ScrapeResult.failed(e.getClass().getSimpleName() + ": " + e.getMessage());
+        } finally {
+            running.set(false);
         }
 
         lastResult = result;
         lastFinishedAt = clock.instant();
         return result;
+    }
+
+    public boolean isRunning() {
+        return running.get();
     }
 
     /** 마지막으로 끝난 수집의 결과. 아직 한 번도 끝나지 않았으면 null. */

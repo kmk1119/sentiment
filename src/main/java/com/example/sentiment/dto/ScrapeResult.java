@@ -12,6 +12,8 @@ public record ScrapeResult(Status status, int savedCount, String message) {
         COMPLETED,
         /** 목록은 정상적으로 읽었지만 새 기사가 없음 */
         NO_NEW_ARTICLES,
+        /** 이미 다른 수집이 실행 중이라 이번 요청은 건너뜀 */
+        SKIPPED_ALREADY_RUNNING,
         /** 기사 목록 셀렉터에 아무것도 걸리지 않음: 네이버 페이지 구조 변경 의심 */
         LAYOUT_CHANGED,
         /** 네트워크·DB 등 예외로 실패 */
@@ -26,6 +28,10 @@ public record ScrapeResult(Status status, int savedCount, String message) {
         return new ScrapeResult(Status.NO_NEW_ARTICLES, 0, "새 기사가 없습니다.");
     }
 
+    public static ScrapeResult skippedAlreadyRunning() {
+        return new ScrapeResult(Status.SKIPPED_ALREADY_RUNNING, 0, "이미 수집이 진행 중입니다.");
+    }
+
     public static ScrapeResult layoutChanged(String location) {
         return new ScrapeResult(Status.LAYOUT_CHANGED, 0, "기사 목록을 찾지 못했습니다. 페이지 구조가 바뀌었을 수 있습니다: " + location);
     }
@@ -36,6 +42,6 @@ public record ScrapeResult(Status status, int savedCount, String message) {
 
     /** 수집 파이프라인이 정상 동작했는지(새 기사 유무와 무관). 헬스체크 판단에 쓴다. */
     public boolean healthy() {
-        return status == Status.COMPLETED || status == Status.NO_NEW_ARTICLES;
+        return status == Status.COMPLETED || status == Status.NO_NEW_ARTICLES || status == Status.SKIPPED_ALREADY_RUNNING;
     }
 }

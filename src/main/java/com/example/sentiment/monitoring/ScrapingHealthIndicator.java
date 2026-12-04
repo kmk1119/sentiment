@@ -23,6 +23,8 @@ public class ScrapingHealthIndicator extends AbstractHealthIndicator {
     @Override
     protected void doHealthCheck(Health.Builder builder) {
         ScrapeResult last = scrapingService.getLastResult();
+        builder.withDetail("running", scrapingService.isRunning());
+
         if (last == null) {
             builder.unknown().withDetail("lastResult", "아직 실행된 적 없음");
             return;

@@ -127,7 +127,7 @@ class ScrapingServiceTest {
     }
 
     @Test
-    void 네트워크_예외는_삼키지_않고_FAILED로_돌려준다() {
+    void 네트워크_예외는_삼키지_않고_FAILED로_돌려주며_다음_실행을_막지_않는다() {
         NewsPageFetcher failing = new NewsPageFetcher() {
             @Override public Document fetch() throws IOException { throw new SocketTimeoutException("Read timed out"); }
             @Override public String sourceUrl() { return HtmlFixtures.BASE_URI; }
@@ -139,6 +139,53 @@ class ScrapingServiceTest {
 
         assertThat(result.status()).isEqualTo(Status.FAILED);
         assertThat(result.message()).contains("Read timed out");
+        assertThat(failingService.isRunning()).isFalse(); // finally에서 락이 풀린다
     }
 
+    @Test
+    void 수집이_도는_동안_들어온_두_번째_요청은_건너뛴다() throws Exception {
+        CountDownLatch insideFetch = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        NewsPageFetcher slowFetcher = new NewsPageFetcher() {
+            @Override public Document fetch() {
+                insideFetch.countDown();
+                await(release);
+                return HtmlFixtures.load("section-258.html");
+            }
+            @Override public String sourceUrl() { return HtmlFixtures.BASE_URI; }
+        };
+        ScrapingService slowService =
+                new ScrapingService(articleRepository, geminiService, indexService, slowFetcher, new NaverNewsParser());
+        when(geminiService.analyzeSentimentScoresBatch(anyList())).thenReturn(Map.of(1, 0.1, 2, 0.1, 3, 0.1));
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            // 스케줄러 실행이 네이버 응답을 기다리는 중이라고 가정
+            Future<ScrapeResult> first = executor.submit(slowService::scrapeNews);
+            assertThat(insideFetch.await(5, TimeUnit.SECONDS)).isTrue();
+
+            // 그 사이 수동 실행이 들어옴
+            ScrapeResult second = slowService.scrapeNews();
+            assertThat(second.status()).isEqualTo(Status.SKIPPED_ALREADY_RUNNING);
+
+            release.countDown();
+            assertThat(first.get(5, TimeUnit.SECONDS).status()).isEqualTo(Status.COMPLETED);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        // 같은 기사 묶음이 Gemini로 한 번만 갔다
+        verify(geminiService, org.mockito.Mockito.times(1)).analyzeSentimentScoresBatch(anyList());
+        verify(articleRepository, org.mockito.Mockito.times(1)).saveAll(any());
+        assertThat(slowService.isRunning()).isFalse();
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timeout");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
 }
