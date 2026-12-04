@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<!-- 네이버 뉴스 '경제 > 증권' 섹션(news.naver.com/breakingnews/section/101/258)의 기사 목록 마크업을
+     파서가 의존하는 부분만 남겨 재현한 픽스처. 실제 페이지 스냅샷으로 교체해도 테스트는 그대로 동작해야 한다. -->
+<head><meta charset="utf-8"><title>증권 : 네이버 뉴스</title></head>
+<body>
+<div class="section_latest">
+  <ul class="sa_list">
+    <li class="sa_item">
+      <div class="sa_text">
+        <a href="https://n.news.naver.com/mnews/article/001/0000000001" class="sa_text_title">
+          <strong class="sa_text_strong">코스피, 외국인 순매수에 2% 상승 마감</strong>
+        </a>
+        <div class="sa_text_lede">요약문</div>
+      </div>
+    </li>
+    <li class="sa_item">
+      <div class="sa_text">
+        <a href="https://n.news.naver.com/mnews/article/015/0000000002" class="sa_text_title">
+          <strong class="sa_text_strong">반도체株 약세…환율 급등 부담</strong>
+        </a>
+      </div>
+    </li>
+    <li class="sa_item">
+      <!-- 같은 제목의 속보가 다른 언론사 URL로 한 번 더 올라온 경우 -->
+      <div class="sa_text">
+        <a href="https://n.news.naver.com/mnews/article/009/0000000003" class="sa_text_title">
+          <strong class="sa_text_strong">코스피, 외국인 순매수에 2% 상승 마감</strong>
+        </a>
+      </div>
+    </li>
+    <li class="sa_item">
+      <!-- 상대 경로 링크: absUrl로 절대 경로가 되어야 한다 -->
+      <div class="sa_text">
+        <a href="/mnews/article/011/0000000004" class="sa_text_title">
+          <strong class="sa_text_strong">2차전지 수주 공시에 관련주 강세</strong>
+        </a>
+      </div>
+    </li>
+    <li class="sa_item">
+      <!-- 제목이 빈 항목은 건너뛴다 -->
+      <div class="sa_text">
+        <a href="https://n.news.naver.com/mnews/article/008/0000000005" class="sa_text_title">
+          <strong class="sa_text_strong">  </strong>
+        </a>
+      </div>
+    </li>
+  </ul>
+</div>
+</body>
+</html>
